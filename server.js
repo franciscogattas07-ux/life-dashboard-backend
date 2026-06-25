@@ -295,6 +295,73 @@ app.post('/api/ai/analyze', (req, res) => {
   apiReq.end();
 });
 
+// ─── API: ASESOR IA (rutas alternativas para frontend) ────────
+app.post('/api/ia/chat', (req, res) => {
+  const { message, context } = req.body;
+  if (!message) return res.status(400).json({ error: 'El mensaje es requerido' });
+
+  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+  if (!ANTHROPIC_API_KEY) return res.status(500).json({ error: 'ANTHROPIC_API_KEY no configurada' });
+
+  const prompt = (context || buildFinancialContext()) + '\n\nPregunta: ' + message + '\n\nRespondé en español, claro y conciso, máximo 150 palabras.';
+  const body = JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 400, messages: [{ role: 'user', content: prompt }] });
+  const options = {
+    hostname: 'api.anthropic.com', path: '/v1/messages', method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }
+  };
+
+  const apiReq = https.request(options, (apiRes) => {
+    let data = '';
+    apiRes.on('data', chunk => { data += chunk; });
+    apiRes.on('end', () => {
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed.error) return res.json({ reply: 'Error: ' + parsed.error.message });
+        const reply = parsed.content?.find(b => b.type === 'text')?.text || 'Sin respuesta.';
+        console.log(`[IA/chat] "${message.substring(0, 60)}"`);
+        res.json({ reply, tokens: parsed.usage });
+      } catch (e) {
+        res.status(500).json({ error: 'Error al procesar respuesta' });
+      }
+    });
+  });
+  apiReq.on('error', (e) => res.status(500).json({ error: e.message }));
+  apiReq.write(body);
+  apiReq.end();
+});
+
+app.post('/api/ia/analisis', (req, res) => {
+  const { context } = req.body;
+  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+  if (!ANTHROPIC_API_KEY) return res.status(500).json({ error: 'ANTHROPIC_API_KEY no configurada' });
+
+  const prompt = (context || buildFinancialContext()) +
+    '\n\nGenerá un análisis financiero con exactamente 4 puntos: 1) Estado general, 2) Principal riesgo, 3) Oportunidad de ahorro, 4) Recomendación inmediata. Usá bullet points. Sin saludos. En español.';
+  const body = JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, messages: [{ role: 'user', content: prompt }] });
+  const options = {
+    hostname: 'api.anthropic.com', path: '/v1/messages', method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }
+  };
+
+  const apiReq = https.request(options, (apiRes) => {
+    let data = '';
+    apiRes.on('data', chunk => { data += chunk; });
+    apiRes.on('end', () => {
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed.error) return res.json({ analysis: 'Error: ' + parsed.error.message });
+        const analysis = parsed.content?.find(b => b.type === 'text')?.text || '';
+        res.json({ analysis, summary: getMonthTotals() });
+      } catch (e) {
+        res.status(500).json({ error: 'Error al procesar análisis' });
+      }
+    });
+  });
+  apiReq.on('error', (e) => res.status(500).json({ error: e.message }));
+  apiReq.write(body);
+  apiReq.end();
+});
+
 // ─── Health check ─────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.json({

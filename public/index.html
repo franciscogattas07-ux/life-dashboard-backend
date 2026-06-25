@@ -707,10 +707,12 @@ async function sendChat() {
   var reply='';
   try {
     var ctx=buildCtx();
-    var r=await window.cowork.askClaude(ctx+'\n\nPregunta: '+q+'\n\nRespondé en español, claro y conciso, máximo 150 palabras.');
-    if(r&&typeof r==='string'&&r.trim().length>3) { reply=r; }
-    else if(r&&r.content) { reply=r.content; }
-    else { throw new Error('bad_response'); }
+    var res=await Promise.race([
+      fetch('/api/ia/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,context:ctx})}),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))
+    ]);
+    if(res.ok){var data=await res.json();reply=data.response||data.reply||data.message||'';}
+    if(!reply) throw new Error('empty');
   } catch(e) {
     reply=analizarLocalmente(q);
   }
@@ -727,10 +729,12 @@ async function autoAnalyze() {
   var reply='';
   try {
     var ctx=buildCtx();
-    var r=await window.cowork.askClaude(ctx+'\n\nGenerá un análisis financiero con exactamente 4 puntos: 1) Estado general, 2) Principal riesgo, 3) Oportunidad de ahorro, 4) Recomendación inmediata. Usá bullet points. Sin saludos. En español.');
-    if(r&&typeof r==='string'&&r.trim().length>3) { reply=r; }
-    else if(r&&r.content) { reply=r.content; }
-    else { throw new Error('bad_response'); }
+    var res=await Promise.race([
+      fetch('/api/ia/analisis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context:ctx})}),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))
+    ]);
+    if(res.ok){var data=await res.json();reply=data.analysis||data.response||data.reply||data.message||'';}
+    if(!reply) throw new Error('empty');
   } catch(e) {
     reply=analizarLocalmente('análisis automático general completo');
   }
